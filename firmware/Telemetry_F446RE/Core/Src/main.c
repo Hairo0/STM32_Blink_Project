@@ -2,7 +2,7 @@
 /**
  ******************************************************************************
  * @file           : main.c
- * @brief          : Main program body
+ * @brief          : Main program body - Real-Time Telemetry & Sensor Processing
  ******************************************************************************
  * @attention
  *
@@ -54,22 +54,29 @@ UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 
+/* BMP280 factory calibration parameters stored in sensor NVM */
 BMP280_Trimming_Parameters parameters;
 
+/* Sensor raw register readings */
 int32_t raw_temperature;
 int32_t raw_pressure;
 MPU6050_ACCEL_GYRO real_accel_gyro;
 
+/* Computed physical floating point values */
 float real_temperature;
 float real_pressure;
 
+/* Custom error status tracking enumeration */
 error_t mpu_status;
 
+/* Volatile execution flags updated inside Timer ISR (Non-blocking design) */
 volatile uint8_t bmp_read_flag = 0;
 volatile uint8_t mpu_read_flag = 0;
 
+/* Global telemetry packet instance and rolling packet sequence counter */
 TelemetryPacket_t telemetry_packet;
-uint16_t sequence_number=0;
+uint16_t sequence_number = 0;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -80,7 +87,6 @@ static void MX_TIM1_Init(void);
 static void MX_TIM2_Init(void);
 static void MX_USART2_UART_Init(void);
 /* USER CODE BEGIN PFP */
-
 
 /* USER CODE END PFP */
 
@@ -123,14 +129,20 @@ int main(void)
   MX_TIM2_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
+
+  /* Short startup delay to allow sensor power rails to stabilize */
   HAL_Delay(100);
 
+  /* Initialize MPU6050 accelerometer & gyroscope registers */
   mpu_status = MPU6050_Init(&hi2c1);
 
+  /* Read factory trimming parameters required for BMP280 compensation formulas */
   BMP280_ReadTrimmingParameters(&hi2c1, &parameters);
 
+  /* Initialize BMP280 pressure and temperature sensor settings */
   BMP280_Init(&hi2c1);
 
+  /* Enable Hardware Timer 2 in Interrupt Mode (50 Hz base tick generator) */
   HAL_TIM_Base_Start_IT(&htim2);
 
   /* USER CODE END 2 */
@@ -138,51 +150,56 @@ int main(void)
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
 
-		while (1) {
+  while (1) {
 
-			if (bmp_read_flag)
+    /* Priority 1: High-Rate IMU Acquisition & Telemetry Transmission (50 Hz / 20 ms) */
+    if (mpu_read_flag) {
 
-			{BMP280_ReadRawTemperature(&hi2c1, &raw_temperature);
+      /* Read 6-DOF IMU data over I2C bus */
+      mpu_status = MPU6050_ReadRealAccelGyro(&hi2c1, &real_accel_gyro);
+      mpu_read_flag = 0;
 
-		real_temperature = BMP280_CalculateTemperature(raw_temperature, &parameters);
+      /* Populate Telemetry Frame Headers */
+      telemetry_packet.header1 = HEADER_1;
+      telemetry_packet.header2 = HEADER_2;
 
-		BMP280_ReadRawPressure(&hi2c1, &raw_pressure);
+      /* Packet tracking metadata */
+      telemetry_packet.sequence_number = sequence_number++;
+      telemetry_packet.payload_length = 32;
+      telemetry_packet.packet_type = 0x01;
 
-		real_pressure = BMP280_CalculatePressure(raw_pressure, &parameters);
+      /* Map sensor measurements to telemetry payload structure */
+      telemetry_packet.accel_x = real_accel_gyro.ACCEL_X;
+      telemetry_packet.accel_y = real_accel_gyro.ACCEL_Y;
+      telemetry_packet.accel_z = real_accel_gyro.ACCEL_Z;
+      telemetry_packet.gyro_x  = real_accel_gyro.GYRO_X;
+      telemetry_packet.gyro_y  = real_accel_gyro.GYRO_Y;
+      telemetry_packet.gyro_z  = real_accel_gyro.GYRO_Z;
+      telemetry_packet.temperature = real_temperature;
+      telemetry_packet.pressure    = real_pressure;
 
-		bmp_read_flag=0;
+      /* Calculate 16-bit CRC over entire frame excluding the CRC field itself */
+      telemetry_packet.crc = crc_function((uint8_t*)&telemetry_packet, sizeof(TelemetryPacket_t) - 2);
 
-			}
+      /* Transmit serialized binary frame to Ground Station GUI over UART */
+      HAL_UART_Transmit(&huart2, (uint8_t*)&telemetry_packet, sizeof(TelemetryPacket_t), 100);
+    }
 
-			if (mpu_read_flag){
+    /* Priority 2: Low-Rate Environmental Data Acquisition (10 Hz / 100 ms) */
+    if (bmp_read_flag) {
 
-				mpu_status = MPU6050_ReadRealAccelGyro(&hi2c1, &real_accel_gyro);
-				mpu_read_flag=0;
+      /* Read raw ADC values and calculate compensated temperature */
+      BMP280_ReadRawTemperature(&hi2c1, &raw_temperature);
+      real_temperature = BMP280_CalculateTemperature(raw_temperature, &parameters);
 
-				telemetry_packet.header1 = HEADER_1;
-				telemetry_packet.header2 = HEADER_2;
+      /* Read raw ADC values and calculate compensated pressure */
+      BMP280_ReadRawPressure(&hi2c1, &raw_pressure);
+      real_pressure = BMP280_CalculatePressure(raw_pressure, &parameters);
 
-				telemetry_packet.sequence_number = sequence_number++;
-				telemetry_packet.payload_length = 32;
-				telemetry_packet.packet_type = 0x01;
+      bmp_read_flag = 0;
+    }
 
-				telemetry_packet.accel_x = real_accel_gyro.ACCEL_X ;
-				telemetry_packet.accel_y = real_accel_gyro.ACCEL_Y ;
-				telemetry_packet.accel_z = real_accel_gyro.ACCEL_Z ;
-				telemetry_packet.gyro_x = real_accel_gyro.GYRO_X;
-				telemetry_packet.gyro_y = real_accel_gyro.GYRO_Y;
-				telemetry_packet.gyro_z = real_accel_gyro.GYRO_Z;
-				telemetry_packet.temperature = real_temperature;
-				telemetry_packet.pressure = real_pressure;
-
-				telemetry_packet.crc = crc_function((uint8_t*)&telemetry_packet, sizeof(TelemetryPacket_t) - 2);
-				//CRC (Cyclic Redundancy Check / Dongusel Asırılık Kontrolu):
-
-				HAL_UART_Transmit(&huart2, (uint8_t*)&telemetry_packet, sizeof(TelemetryPacket_t), 100);
-			}
-
-
-			}
+  }
 
     /* USER CODE END WHILE */
 
@@ -253,7 +270,6 @@ static void MX_I2C1_Init(void)
 {
 
   /* USER CODE BEGIN I2C1_Init 0 */
-
 
   /* USER CODE END I2C1_Init 0 */
 
@@ -437,7 +453,13 @@ static void MX_GPIO_Init(void)
 
 /* USER CODE BEGIN 4 */
 
-
+/**
+  * @brief  Hardware Timer Period Elapsed Callback (Non-blocking ISR Design Pattern)
+  * @note   To minimize ISR latency and prevent system starvation, blocking operations
+  *         (I2C read & UART transmit) are strictly avoided inside the ISR.
+  * @param  htim: Pointer to TIM_HandleTypeDef structure
+  * @retval None
+  */
 void HAL_TIM_PeriodElapsedCallback (TIM_HandleTypeDef *htim){
 
     static uint16_t mpu_counter = 0;
@@ -447,13 +469,13 @@ void HAL_TIM_PeriodElapsedCallback (TIM_HandleTypeDef *htim){
         mpu_counter++;
         bmp_counter++;
 
-        // Her 1 Timer tetiklemesinde bir MPU6050 bayrağını kaldır (50 Hz / 20 ms)
+        /* Trigger MPU6050 acquisition & Telemetry transmission flag (50 Hz / 20 ms) */
         if (mpu_counter >= 1) {
             mpu_read_flag = 1;
             mpu_counter = 0;
         }
 
-        // Her 5 Timer tetiklemesinde bir BMP280 bayrağını kaldır (10 Hz / 100 ms)
+        /* Trigger BMP280 environmental acquisition flag (10 Hz / 100 ms) */
         if (bmp_counter >= 5) {
             bmp_read_flag = 1;
             bmp_counter = 0;
@@ -469,12 +491,13 @@ void HAL_TIM_PeriodElapsedCallback (TIM_HandleTypeDef *htim){
 void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
-/* User can add his own implementation to report the HAL error return state */
-__disable_irq();
-while (1) {
-}
+  /* Disable interrupts and trap MCU in infinite loop for debugging */
+  __disable_irq();
+  while (1) {
+  }
   /* USER CODE END Error_Handler_Debug */
 }
+
 #ifdef USE_FULL_ASSERT
 /**
   * @brief  Reports the name of the source file and the source line number
@@ -486,8 +509,6 @@ while (1) {
 void assert_failed(uint8_t *file, uint32_t line)
 {
   /* USER CODE BEGIN 6 */
-  /* User can add his own implementation to report the file name and line number,
-     ex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */
   /* USER CODE END 6 */
 }
 #endif /* USE_FULL_ASSERT */
