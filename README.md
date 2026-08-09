@@ -114,6 +114,8 @@ Click the thumbnail below to watch the full system demonstration, featuring real
 
 Hardware signal integrity was verified on the physical I2C bus using a Saleae Logic Analyzer at a $24\text{ MHz}$ digital sampling rate:
 
+![Saleae Logic Analyzer I2C Verification](docs/i2c_saleae_verification.png)
+
 * **I2C Clock Verification:** Stable $100\text{ kHz}$ SCL frequency validated.
 * **Bus Protocol Integrity:** Validated Start/Stop bit conditions, 7-bit slave addressing (`0x68` for MPU6050, `0x76` for BMP280), and slave ACK responses without clock stretching or timeout bus lockups.
 
