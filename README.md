@@ -106,7 +106,7 @@ $$\text{Frame Format}: \underbrace{[\text{HEADER}]}_{2\text{ Bytes}} + \underbra
 
 Click the thumbnail below to watch the full system demonstration, featuring real-time 50 Hz telemetry streaming, 3D aircraft attitude synchronization, and zero-packet-loss verification:
 
-[![STM32 & Python Telemetry Station Demo](docs/ground_station_gui_t30.png)](https://youtu.be/JAUgIRnlij8)
+[![STM32 & Python Telemetry Station Demo](docs/ground_station_gui_t30.png)](https://www.youtube.com/watch?v=JAUglRnlij8)
 
 > 📌 **Note:** If the video thumbnail does not load, you can watch the demonstration directly on YouTube via [this link](https://youtu.be/JAUgIRnlij8).
 
