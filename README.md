@@ -85,7 +85,7 @@ graph TD
 
 To guarantee zero frame desynchronization and immediate packet loss detection, the network protocol enforces 1-byte struct alignment (`#pragma pack(push, 1)`):
 
-$$\text{Frame Format}: \underbrace{[\text{HEADER}_{1,2}]}_{2\text{ Bytes}} + \underbrace{[\text{SEQ\_NUM}]}_{2\text{ Bytes}} + \underbrace{[\text{LENGTH}]}_{1\text{ Byte}} + \underbrace{[\text{TYPE}]}_{1\text{ Byte}} + \underbrace{[\text{PAYLOAD}]}_{32\text{ Bytes}} + \underbrace{[\text{CRC16}]}_{2\text{ Bytes}} = 40\text{ Bytes}$$
+$$\text{Frame Format}: \underbrace{[\text{HEADER}]}_{2\text{ Bytes}} + \underbrace{[\text{SEQ}]}_{2\text{ Bytes}} + \underbrace{[\text{LENGTH}]}_{1\text{ Byte}} + \underbrace{[\text{TYPE}]}_{1\text{ Byte}} + \underbrace{[\text{PAYLOAD}]}_{32\text{ Bytes}} + \underbrace{[\text{CRC16}]}_{2\text{ Bytes}} = 40\text{ Bytes}$$
 
 ### Frame Memory Layout
 
